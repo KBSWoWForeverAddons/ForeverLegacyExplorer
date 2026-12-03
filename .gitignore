@@ -1,0 +1,4 @@
+*.ps1
+.vscode/
+.DS_Store
+Thumbs.db
