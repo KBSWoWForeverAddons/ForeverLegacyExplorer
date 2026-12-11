@@ -184,6 +184,7 @@ function Sync.GetZoneStatus(mapID)
 						remaining[#remaining + 1] = {
 							key = matchedArea and matchedArea.key or nil,
 							areaID = matchedArea and matchedArea.areaID or nil,
+							areaIDs = matchedArea and matchedArea.areaIDs or nil,
 							achID = achID,
 							critIndex = i,
 							name = critName,
@@ -232,6 +233,7 @@ function Sync.GetZoneStatus(mapID)
 			remaining[#remaining + 1] = {
 				key = area.key,
 				areaID = area.areaID,
+				areaIDs = area.areaIDs,
 				name = name,
 				x = ax,
 				y = ay,

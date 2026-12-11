@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.2.0] - 2026-12-11
+
+### Added
+- **Standalone Subzone Boundary Data:** Added interior ADT boundary coordinates (`Data/AreaBounds.lua`) covering 581 Eastern Kingdoms and Kalimdor subzone areas, including disjoint patches.
+
+### Changed
+- **Nearest-Edge Exploration Routing:** Upgraded the zone router to target the closest interior boundary cell of each remaining subzone instead of always routing to its center, cutting average route distance by ~23.5% across 43 zones (up to 30–42% shorter in large zones like Stranglethorn Vale, Feralas, and Stonetalon Mountains) while keeping existing mountain-pass and canyon approach detours intact.
+
 ## [v0.1.0] - 2026-12-03
 
 ### Added

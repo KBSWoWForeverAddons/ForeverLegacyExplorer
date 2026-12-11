@@ -102,11 +102,37 @@ function Router.DistanceYards(mapID, ax, ay, bx, by)
 	return MapDist(ax, ay, bx, by) * FALLBACK_YARDS_PER_UNIT
 end
 
--- Travel distance from (fromX, fromY) to area, respecting mandatory AreaApproaches detours.
-local function AreaLegDist(fromX, fromY, area)
+-- Closest interior ADT boundary point to (fromX, fromY), falling back to centroid (area.x, area.y).
+-- Areas with mandatory AreaApproaches keep their authored target point.
+local function NearestEntryPoint(fromX, fromY, mapID, area)
+	local approach = FLE.Data and FLE.Data.AreaApproaches and area.areaID and FLE.Data.AreaApproaches[area.areaID]
+	if approach and #approach > 0 then
+		return area.x, area.y
+	end
+	local pts = FLE.Data and FLE.Data.GetAreaBoundaryPoints and FLE.Data.GetAreaBoundaryPoints(mapID, area)
+	if not (pts and #pts > 0) then
+		return area.x, area.y
+	end
+	local bestX, bestY, bestD2 = area.x, area.y, math.huge
+	for i = 1, #pts do
+		local pt = pts[i]
+		local dx, dy = pt.x - fromX, pt.y - fromY
+		local d2 = dx * dx + dy * dy
+		if d2 < bestD2 then
+			bestD2 = d2
+			bestX, bestY = pt.x, pt.y
+		end
+	end
+	return bestX, bestY
+end
+
+-- Travel distance from (fromX, fromY) to area, respecting mandatory AreaApproaches detours
+-- and using the nearest interior ADT boundary cell when available. Returns distance, entryX, entryY.
+local function AreaLegDist(fromX, fromY, mapID, area)
 	local approach = FLE.Data and FLE.Data.AreaApproaches and area.areaID and FLE.Data.AreaApproaches[area.areaID]
 	if not (approach and #approach > 0) then
-		return MapDist(fromX, fromY, area.x, area.y)
+		local ex, ey = NearestEntryPoint(fromX, fromY, mapID, area)
+		return MapDist(fromX, fromY, ex, ey), ex, ey
 	end
 	local startIdx = 1
 	local bestD = math.huge
@@ -124,11 +150,12 @@ local function AreaLegDist(fromX, fromY, area)
 		sum = sum + MapDist(cx, cy, wp.x, wp.y)
 		cx, cy = wp.x, wp.y
 	end
-	return sum + MapDist(cx, cy, area.x, area.y)
+	return sum + MapDist(cx, cy, area.x, area.y), area.x, area.y
 end
 
 -- Nearest-neighbor + 2-opt TSP ordering of remaining discovery areas (optionally anchored to an exit point).
-local function SolveAreaOrder(startX, startY, remaining, endX, endY)
+-- Uses nearest-edge entry points when AreaBounds data is available (TSPN).
+local function SolveAreaOrder(startX, startY, remaining, endX, endY, mapID)
 	local n = #remaining
 	if n == 0 then return {} end
 	if n == 1 then return { remaining[1] } end
@@ -137,29 +164,33 @@ local function SolveAreaOrder(startX, startY, remaining, endX, endY)
 	local order = {}
 	local curX, curY = startX, startY
 	for _ = 1, n do
-		local bestIdx, bestDist = nil, math.huge
+		local bestIdx, bestDist, bestEX, bestEY = nil, math.huge, curX, curY
 		for i = 1, n do
 			if not used[i] then
-				local d = AreaLegDist(curX, curY, remaining[i])
+				local d, ex, ey = AreaLegDist(curX, curY, mapID, remaining[i])
 				if d < bestDist then
 					bestDist = d
 					bestIdx = i
+					bestEX, bestEY = ex, ey
 				end
 			end
 		end
 		used[bestIdx] = true
 		order[#order + 1] = remaining[bestIdx]
-		curX, curY = remaining[bestIdx].x, remaining[bestIdx].y
+		curX, curY = bestEX, bestEY
 	end
 
 	-- 2-opt + single-node relocation refinement (fixing startX, startY and optional exit endX, endY)
 	local function PathCost(ord)
-		local sum = AreaLegDist(startX, startY, ord[1])
-		for i = 1, #ord - 1 do
-			sum = sum + AreaLegDist(ord[i].x, ord[i].y, ord[i + 1])
+		local sum = 0
+		local cx, cy = startX, startY
+		for i = 1, #ord do
+			local d, ex, ey = AreaLegDist(cx, cy, mapID, ord[i])
+			sum = sum + d
+			cx, cy = ex, ey
 		end
 		if endX and endY then
-			sum = sum + MapDist(ord[#ord].x, ord[#ord].y, endX, endY)
+			sum = sum + MapDist(cx, cy, endX, endY)
 		end
 		return sum
 	end
@@ -350,7 +381,7 @@ function Router.BuildRoute(mapID, startId)
 	end
 
 	local exitX, exitY = FindPreferredExit(mapID, startX, startY)
-	local order = SolveAreaOrder(startX, startY, remaining, exitX, exitY)
+	local order = SolveAreaOrder(startX, startY, remaining, exitX, exitY, mapID)
 
 	local curX, curY = startX, startY
 
@@ -405,11 +436,12 @@ function Router.BuildRoute(mapID, startId)
 			text = text .. "\n|cffff6633" .. warning .. "|r"
 		end
 
+		local ex, ey = NearestEntryPoint(curX, curY, mapID, area)
 		steps[#steps + 1] = {
 			kind = "discover",
 			map = mapID,
-			x = area.x,
-			y = area.y,
+			x = ex,
+			y = ey,
 			areaKey = area.key,
 			areaID = area.areaID,
 			achID = area.achID,
@@ -417,7 +449,7 @@ function Router.BuildRoute(mapID, startId)
 			label = area.name,
 			text = text,
 		}
-		curX, curY = area.x, area.y
+		curX, curY = ex, ey
 	end
 
 	-- Calculate total route yards inside target zone + travel seconds to reach it

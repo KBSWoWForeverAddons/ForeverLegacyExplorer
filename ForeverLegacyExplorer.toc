@@ -2,7 +2,7 @@
 ## Title: Forever Legacy Explorer
 ## Notes: Exploration route planner and directional guide for all Eastern Kingdoms and Kalimdor zones on WoW: Forever.
 ## Author: Kathorgan
-## Version: 0.1.0
+## Version: 0.2.0
 ## X-Curse-Project-ID: 1848754
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## OptionalDeps: TomTom
@@ -11,6 +11,7 @@
 
 Core.lua
 Data\AreaCoords.lua
+Data\AreaBounds.lua
 Data\ExplorerData.lua
 Data\ExplorerSync.lua
 Routing\SpeedEstimator.lua

@@ -1115,6 +1115,50 @@ function Data.GetAreaMapCoords(mapID, area)
 	return area.x, area.y
 end
 
+local boundaryCoordCache = {}
+function Data.GetAreaBoundaryPoints(mapID, area)
+	if not area then return nil end
+	local cacheKey = tostring(mapID) .. ":" .. tostring(area.key)
+	local cached = boundaryCoordCache[cacheKey]
+	if cached ~= nil then
+		return cached or nil
+	end
+
+	local boundsTable = Data.AreaBounds
+	if not (boundsTable and C_Map and C_Map.GetMapPosFromWorldPos and CreateVector2D) then
+		return nil
+	end
+
+	local pts = {}
+	local ids = area.areaIDs or { area.areaID }
+	for _, aid in ipairs(ids) do
+		local entry = aid and boundsTable[aid]
+		if entry and #entry >= 3 then
+			local inst = entry[1]
+			for i = 2, #entry - 1, 2 do
+				local vec = CreateVector2D(entry[i], entry[i + 1])
+				local ok, first, second = pcall(C_Map.GetMapPosFromWorldPos, inst, vec, mapID)
+				if ok then
+					local mx, my = ExtractVecXY(first)
+					if not mx then mx, my = ExtractVecXY(second) end
+					if mx and my and mx >= 0 and mx <= 1 and my >= 0 and my <= 1 then
+						local px = math.floor(mx * 10000 + 0.5) / 100
+						local py = math.floor(my * 10000 + 0.5) / 100
+						pts[#pts + 1] = { x = px, y = py }
+					end
+				end
+			end
+		end
+	end
+
+	if #pts > 0 then
+		boundaryCoordCache[cacheKey] = pts
+		return pts
+	end
+	boundaryCoordCache[cacheKey] = false
+	return nil
+end
+
 -- Mandatory terrain/mountain-pass approach sequences keyed by areaID.
 -- Always applied so impassable cliffs/mountains are routed around.
 Data.AreaApproaches = {
